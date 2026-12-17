@@ -190,6 +190,13 @@ h2{font-size:1.35rem;color:var(--ink)}
 
 /* maps */
 .mapbox{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.flagrow{margin-top:8px}
+.flagbox{display:flex;flex-direction:column;gap:8px;margin-top:8px;background:var(--surface2);border-radius:10px;padding:12px}
+.flagbox select,.flagbox textarea,.flagname{font:inherit;background:var(--surface);color:var(--ink);border:2px solid var(--line);border-radius:8px;padding:8px;width:100%;min-width:0}
+.flagbox textarea{min-height:64px;resize:vertical}
+.flagitem{border-top:1px solid var(--line);padding:10px 0;display:flex;flex-direction:column;gap:4px}
+.flagitem p{margin:0}
+.flagtxt{width:100%;min-height:180px;font:inherit;font-size:.9rem;background:var(--surface2);color:var(--ink);border:2px solid var(--line);border-radius:10px;padding:10px}
 .mapnote{margin:0;font-size:.82rem;color:var(--ink2);line-height:1.35}
 svg.map{width:100%;height:auto;max-height:min(64vh,600px);display:block;border:1px solid var(--line);border-radius:12px;background:var(--sea);touch-action:manipulation}
 .map .sea{fill:var(--sea)}
@@ -260,9 +267,11 @@ function h(tag,attrs){
     else if(k==="text")e.textContent=v;
     else if(k.slice(0,2)==="on")e.addEventListener(k.slice(2),v);
     else e.setAttribute(k,v===true?"":v);}
-  for(var i=2;i<arguments.length;i++){var c=arguments[i];
-    if(c==null||c===false)continue;
+  function add(c){
+    if(c==null||c===false)return;
+    if(Array.isArray(c)){c.forEach(add);return}
     e.appendChild(typeof c==="string"||typeof c==="number"?document.createTextNode(c):c);}
+  for(var i=2;i<arguments.length;i++)add(arguments[i]);
   return e;
 }
 function rnd(n){return Math.floor(Math.random()*n)}
@@ -286,7 +295,7 @@ function prep(t){
   if(t.ty==="person"){var parts=t.t.replace(/[.,]/g,"").split(/\s+/);var last=parts[parts.length-1];
     if(last.length>=4&&!/^(Jr|Sr|III|II)$/i.test(last))names.push(last);
     if(/^(Jr|Sr)$/i.test(last)&&parts.length>2)names.push(parts[parts.length-2]);}
-  names=names.filter(function(n){return n.length>=4||/^[A-Z0-9.]{3,}$/.test(n)}).sort(function(a,b){return b.length-a.length});
+  var skip=(t.nm||[]).map(function(x){return x.toLowerCase()});names=names.filter(function(n){return skip.indexOf(n.toLowerCase())<0&&(n.length>=4||/^[A-Z0-9.]{3,}$/.test(n))}).sort(function(a,b){return b.length-a.length});
   t.mask=names.length?new RegExp("(^|[^A-Za-z])("+names.map(esc).join("|")+")(?![A-Za-z])","gi"):null;
 }
 function masked(t,text){return t.mask?text.replace(t.mask,function(_m,pre){return pre+"_____"}):text}
@@ -446,7 +455,7 @@ function renderSetup(){
   S.screen="setup";app.textContent="";
   var head=h("div",null,h("h1",{text:"APUSH Showdown"}),
     h("p",{class:"sub",text:"Trivia built from your class terms. Play alone, or pass the device around a group."}));
-  var w=h("div",{class:"wedges","aria-hidden":"true"});UNITS.forEach(function(u){w.appendChild(h("i",{class:"u"+u.id}))});head.appendChild(w);
+  var w=h("div",{class:"wedges","aria-hidden":"true"});UNITS.forEach(function(u){w.appendChild(h("i",{class:"u"+u.id}))});head.appendChild(w);head.appendChild(flagsLink());
 
   var unitGrid=h("div",{class:"unitgrid"});
   UNITS.forEach(function(u){
@@ -716,6 +725,7 @@ function showFeedback(ok,paras,extra,pts,lines,bonus,defs){
   var label=last?"See results":G.players.length>1?"Pass to "+nextP.name:"Next question";
   var btn=h("button",{class:"btn primary",text:label,id:"next",onclick:function(){G.turn++;nextTurn()}});
   fb.appendChild(h("div",{class:"actions",style:"margin-top:12px"},btn));
+  var fq=G.q||{};fb.appendChild(flagCtl({kind:(fq.map?"Map question":"Game question"),item:(fq.term&&fq.term.t)||(fq.map&&fq.map.target&&fq.map.target.name)||fq.answerText||fq.stem||"Question",shown:[fq.stem,fq.ask].filter(Boolean).join(" ")}));
   refreshBoard();
   btn.focus({preventScroll:true});btn.scrollIntoView({block:"nearest",behavior:"smooth"});
 }
@@ -728,7 +738,7 @@ function refreshBoard(){
   });
 }
 document.addEventListener("keydown",function(e){
-  if(!G||S.screen!=="play"||e.target.tagName==="INPUT")return;
+  if(!G||S.screen!=="play"||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))return;
   if(e.key>="1"&&e.key<="4"&&G.q&&G.q.type==="choice"&&!G.locked){var i=+e.key-1;if(i<G.q.opts.length)answerChoice(i)}
   else if(G.q&&G.q.type==="choice"&&G.q.map&&G.q.map.style==="find"&&!G.locked&&e.key.length===1&&"abcd".indexOf(e.key.toLowerCase())>=0&&"abcd".indexOf(e.key.toLowerCase())<G.q.opts.length)answerChoice("abcd".indexOf(e.key.toLowerCase()));
   else if(e.key==="Enter"&&G.locked){var n=document.getElementById("next");if(n&&document.activeElement!==n)n.click()}
@@ -835,7 +845,7 @@ function renderCard(){
     h("button",{class:"btn big",text:"Still learning",onclick:function(){cardAnswer(false)}}),
     h("button",{class:"btn primary big",text:"Got it",onclick:function(){cardAnswer(true)}}));
   app.append(nav,h("div",{class:"row between"},h("span",{class:"foot",text:"Card "+(SD.i+1)+" of "+SD.deck.length+" · "+SD.got+" known this round"}),dirBtn),pr,card,
-    h("p",{class:"foot",text:"Tap the card or press Space to flip. Right arrow is Got it. Left arrow is Still learning."}),acts);
+    h("p",{class:"foot",text:"Tap the card or press Space to flip. Right arrow is Got it. Left arrow is Still learning."}),acts,flagCtl({kind:"Flashcard",item:t.t,shown:t.ds||dtxt}));
 }
 function cardAnswer(ok){
   var t=SD.deck[SD.i];
@@ -845,7 +855,7 @@ function cardAnswer(ok){
 }
 document.addEventListener("keydown",function(e){
   if(S.screen!=="study"||!SD||SD.view!=="cards"||SD.i>=SD.deck.length)return;
-  if(e.target.tagName==="INPUT"||e.target.tagName==="BUTTON"&&e.key===" ")return;
+  if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)||e.target.tagName==="BUTTON"&&e.key===" ")return;
   if(e.key===" "){e.preventDefault();SD.flip=!SD.flip;renderCard()}
   else if(e.key==="ArrowRight")cardAnswer(true);
   else if(e.key==="ArrowLeft")cardAnswer(false);
@@ -994,6 +1004,7 @@ function revealJeo(area,t,tile){
     h("button",{class:"btn plus",text:"Correct (+"+tile.v+")",onclick:function(){jeoJudge(1)}}),
     h("button",{class:"btn minus",text:"Wrong (−"+tile.v+")",onclick:function(){jeoJudge(-1)}}),
     h("button",{class:"btn ghost",text:"Pass (0)",onclick:function(){jeoJudge(0)}})));
+  area.appendChild(flagCtl({kind:"Jeopardy",item:t.t,shown:t.ds||t.d||""}));
 }
 function jeoJudge(res){
   var p=curP(),tile=G.cur.tile,t=tile.t;tile.done=true;p.played++;
@@ -1344,7 +1355,8 @@ function renderMapStudy(id){
         l.clue?h("p",{text:l.clue}):null,
         l.where?h("p",{class:"det",text:"Where: "+l.where}):null,
         l.def?h("p",{text:l.def}):null,
-        l.q?h("details",{class:"think"},h("summary",{text:"Think about it: "+l.q}),h("p",{text:l.a})):null));
+        l.q?h("details",{class:"think"},h("summary",{text:"Think about it: "+l.q}),h("p",{text:l.a})):null,
+        flagCtl({kind:"Map: "+m.map_title,item:l.name,shown:l.where||l.def||""})));
     }
   }
   function pickLoc(l){if(MS.sel===l.id&&MS.only){MS.sel=null}else{MS.sel=l.id;MS.seen[l.id]=1}draw()}
@@ -1359,6 +1371,76 @@ function renderMapStudy(id){
   draw();window.scrollTo({top:0});
 }
 
+
+/* ---------- flags: students mark items for the teacher ---------- */
+var FLAGS=[];
+try{FLAGS=JSON.parse(localStorage.getItem("ash:flags")||"[]")||[]}catch(e){FLAGS=[]}
+function saveFlags(){try{localStorage.setItem("ash:flags",JSON.stringify(FLAGS))}catch(e){}}
+var FLAG_REASONS=["The wording is confusing","The answer looks wrong","Typo or missing words","Map or border problem","Something else"];
+function isFlagged(kind,item){return FLAGS.some(function(f){return f.kind===kind&&f.item===item})}
+function flagCtl(info){
+  var wrap=h("div",{class:"flagrow"});
+  function closed(){
+    wrap.textContent="";
+    var done=isFlagged(info.kind,info.item);
+    wrap.appendChild(h("button",{class:"link",text:done?"⚑ Flagged for my teacher":"⚑ Flag this for my teacher",onclick:function(){if(!done)open()},disabled:done}));
+  }
+  function open(){
+    wrap.textContent="";
+    var sel=h("select",{id:"flagwhy","aria-label":"What is wrong?"},FLAG_REASONS.map(function(r){return h("option",{value:r,text:r})}));
+    var note=h("textarea",{id:"flagnote",maxlength:"300",placeholder:"Add a note (optional)","aria-label":"Note for your teacher"});
+    wrap.appendChild(h("div",{class:"flagbox"},h("b",{text:"Flag: "+info.item}),sel,note,
+      h("div",{class:"actions"},h("button",{class:"btn",text:"Cancel",onclick:closed}),
+        h("button",{class:"btn primary",text:"Save flag",onclick:function(){
+          FLAGS.push({id:Date.now(),kind:info.kind,item:info.item,shown:(info.shown||"").slice(0,300),reason:sel.value,note:note.value.trim()});
+          saveFlags();wrap.textContent="";
+          wrap.appendChild(h("p",{class:"foot",text:"Flagged. Send your flags from the setup screen when you are done."}));}}))));
+    note.focus({preventScroll:true});
+  }
+  closed();return wrap;
+}
+function flagsLink(){
+  if(!FLAGS.length)return h("span");
+  return h("button",{class:"link",text:"⚑ Flagged items ("+FLAGS.length+")",onclick:renderFlags});
+}
+function flagReport(name){
+  var d=new Date();
+  var out=["APUSH Showdown flags from "+(name||"(no name)")+" on "+(d.getMonth()+1)+"/"+d.getDate()+"/"+d.getFullYear(),""];
+  FLAGS.forEach(function(f,i){
+    out.push((i+1)+". ["+f.kind+"] "+f.item+" — "+f.reason);
+    if(f.shown)out.push("   Shown: "+f.shown);
+    if(f.note)out.push("   Note: "+f.note);
+    out.push("");
+  });
+  return out.join("\n");
+}
+function renderFlags(){
+  S.screen="flags";app.textContent="";
+  var nm="";try{nm=localStorage.getItem("ash:flagname")||""}catch(e){}
+  var name=h("input",{class:"flagname",type:"text",id:"flagname",maxlength:"40",value:nm,placeholder:"Your name","aria-label":"Your name",
+    oninput:function(e){try{localStorage.setItem("ash:flagname",e.target.value)}catch(x){}draw()}});
+  var list=h("div"),ta=h("textarea",{class:"flagtxt",readonly:true,"aria-label":"Report to send"}),msg=h("p",{class:"foot","aria-live":"polite"});
+  function draw(){
+    list.textContent="";
+    if(!FLAGS.length)list.appendChild(h("p",{class:"sub",text:"Nothing is flagged. Use Flag this for my teacher after a question, on a flashcard, or on a map."}));
+    FLAGS.forEach(function(f,i){
+      list.appendChild(h("div",{class:"flagitem"},h("b",{text:(i+1)+". "+f.item}),h("p",{class:"foot",text:f.kind+" · "+f.reason}),
+        f.note?h("p",{text:f.note}):null,
+        h("div",null,h("button",{class:"link",text:"Remove",onclick:function(){FLAGS.splice(i,1);saveFlags();draw()}}))));
+    });
+    ta.value=FLAGS.length?flagReport(name.value.trim()):"";
+  }
+  var copy=h("button",{class:"btn primary big",text:"Copy my flags",disabled:!FLAGS.length,onclick:function(){
+    ta.focus();ta.select();
+    var ok=false;
+    try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(ta.value).then(function(){msg.textContent="Copied. Paste it into an email to Jason.Spjuth@d214.org."},function(){msg.textContent="Select the text above and copy it, then email it to Jason.Spjuth@d214.org."});ok=true}}catch(e){}
+    if(!ok){try{ok=document.execCommand("copy")}catch(e){}msg.textContent=ok?"Copied. Paste it into an email to Jason.Spjuth@d214.org.":"Select the text above and copy it, then email it to Jason.Spjuth@d214.org."}
+  }});
+  app.append(h("section",{class:"panel"},h("div",{class:"row between"},h("h2",{text:"Flagged for my teacher"}),h("button",{class:"link",text:"Back",onclick:renderSetup})),
+    h("p",{class:"sub",text:"Flags stay on this device. Copy them, then email them to Mr. Spjuth at "+"Jason.Spjuth@d214.org"+"."}),h("p",{class:"sub"},h("a",{href:"mailto:Jason.Spjuth@d214.org?subject=APUSH%20Showdown%20flags",text:"Open an email to Jason.Spjuth@d214.org"})),
+    name,list,ta,h("div",{class:"row"},copy,FLAGS.length?h("button",{class:"btn ghost",text:"Clear all",onclick:function(){FLAGS=[];saveFlags();renderFlags()}}):null),msg));
+  draw();window.scrollTo({top:0});
+}
 function mapNote(id){var n=MAPBY[id]&&MAPBY[id].note;return n?h("p",{class:"mapnote",text:n}):null}
 /* ---------- boot ---------- */
 function load(url){return fetch(url).then(function(r){if(!r.ok)throw new Error(url);return r.json()})}
